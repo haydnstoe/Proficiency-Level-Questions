@@ -1,22 +1,421 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en-GB">
 <head>
-  <title>Interactive Quiz</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Question asking</title>
+  <style>
+    :root{
+      --accent:#0078d4; --accent-dark:#005a9e; --panel:#fafafa; --border:#e6e6e6;
+      --correct:#198754; --wrong:#d9534f; --note:#fd7e14;
+    }
+    body{
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      margin:20px; color:#222; line-height:1.45;
+    }
+    h1{ margin:0 0 10px 0; font-size:1.3rem; }
+    main{ max-width:980px; }
+    .question{
+      border:1px solid var(--border);
+      background:var(--panel);
+      padding:12px; margin:12px 0; border-radius:8px;
+    }
+    .question h4{ margin:0 0 8px 0; font-size:1rem; }
+    .answer-sentence{ margin:6px 0 10px 0; }
+    .choices label{ display:block; margin:6px 0; cursor:pointer; }
+    .controls-row{ display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+    button.submit-q{
+      background:var(--accent); color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer;
+    }
+    button.submit-q[disabled]{ opacity:.6; cursor:not-allowed; }
+    .feedback{ margin-top:10px; min-height:2.2em; }
+    .badge{
+      display:inline-block; padding:6px 10px; border-radius:16px; color:#fff; font-weight:700;
+      font-size:.9rem; margin-right:8px;
+    }
+    .badge.correct{ background:var(--correct); }
+    .badge.wrong{ background:var(--wrong); }
+    .badge.unanswered{ background:var(--note); }
+    .explain{ margin-top:6px; color:#333; }
+    #score{ margin-top:16px; font-weight:700; }
+    @media (max-width:520px){ body{ margin:12px } }
+  </style>
 </head>
 <body>
-  <h1>HTML Basics Quiz</h1>
-  <form id="quiz-form">
-    <div>
-      <p>1. What does HTML stand for?</p>
-      <input type="radio" name="q1" value="a"> Home Tool Markup Language<br>
-      <input type="radio" name="q1" value="b"> HyperText Markup Language<br>
-      <input type="radio" name="q1" value="c"> Hyperlink Text Management Language<br>
-    </div>
-    <button type="button" onclick="submitQuiz()">Submit</button>
-  </form>
-  <div id="result"></div>
+  <main>
+    <h1>Question asking</h1>
 
-  <script src="script.js"></script>
+    <div id="quiz" aria-live="polite"></div>
+
+    <div id="score" aria-atomic="true"></div>
+  </main>
+
+  <script>
+    // Proficiency-level question set (more complex structures, mixed tenses, inversion, embedded clauses, modal nuances, tag questions, and formal registers)
+    const quizData = [
+      {
+        answer: "Had I known about the strike, I would have taken an earlier train.",
+        correct: "What would you have done if you had known about the strike?",
+        distractors: [
+          "Why did you take an earlier train?",
+          "Had you known about the strike?",
+          "When did you take an earlier train?"
+        ],
+        explanation: "This is a conditional clause (third conditional). The natural question asks for the hypothetical action: 'What would you have done if...?'"
+      },
+      {
+        answer: "No, nor did I expect him to resign so abruptly.",
+        correct: "Did you expect him to resign?",
+        distractors: [
+          "Why did he resign so abruptly?",
+          "Who expected him to resign?",
+          "Had you expected him to resign?"
+        ],
+        explanation: "The reply is a negative response with inversion 'nor did I expect', so the question is the straightforward past simple yes/no: 'Did you expect...?'"
+      },
+      {
+        answer: "Only by consulting the ledger could we reconcile the accounts.",
+        correct: "How could you reconcile the accounts?",
+        distractors: [
+          "Did you reconcile the accounts?",
+          "Why did you consult the ledger?",
+          "Who reconciled the accounts?"
+        ],
+        explanation: "The answer uses inversion after 'only', so the question asking for the means is 'How could you...?'"
+      },
+      {
+        answer: "She might have been informed earlier, had the message been passed on.",
+        correct: "Why wasn't she informed earlier?",
+        distractors: [
+          "Who passed on the message?",
+          "Could she have been informed earlier?",
+          "When was the message passed on?"
+        ],
+        explanation: "The response explains a missed possibility; the natural prompt is a why-question asking for the reason she wasn't informed."
+      },
+      {
+        answer: "I had barely started the task when the power cut occurred.",
+        correct: "When did the power cut occur in relation to you starting the task?",
+        distractors: [
+          "Did the power cut occur?",
+          "Why did the power cut occur?",
+          "How long had you been working before the power cut?"
+        ],
+        explanation: "The answer locates the event relative to another action; the question must ask about timing in relation to starting the task."
+      },
+      {
+        answer: "No sooner had we arrived than it began to rain.",
+        correct: "What happened as soon as you arrived?",
+        distractors: [
+          "Did it begin to rain when you arrived?",
+          "How soon did you arrive?",
+          "Why did it begin to rain?"
+        ],
+        explanation: "'No sooner... than' inversion describes an immediate sequence; the appropriate question asks what happened upon arrival."
+      },
+      {
+        answer: "Were it not for her persistence, the project would have failed.",
+        correct: "What would have happened if she hadn't been persistent?",
+        distractors: [
+          "Is she persistent?",
+          "Why was she persistent?",
+          "Did the project fail?"
+        ],
+        explanation: "This counterfactual uses subjunctive inversion; the natural question asks about the hypothetical outcome without her persistence."
+      },
+      {
+        answer: "Having completed the audit, we recommended several cost-saving measures.",
+        correct: "What did you do after completing the audit?",
+        distractors: [
+          "Who completed the audit?",
+          "Why did you recommend cost-saving measures?",
+          "When did you complete the audit?"
+        ],
+        explanation: "The participle clause indicates the sequence; the question asking the subsequent action is appropriate."
+      },
+      {
+        answer: "By the time she finishes her PhD, she will have published three papers.",
+        correct: "How many papers will she have published by the time she finishes her PhD?",
+        distractors: [
+          "When will she finish her PhD?",
+          "Will she publish papers while doing her PhD?",
+          "Has she published three papers already?"
+        ],
+        explanation: "This uses future perfect to indicate quantity by a future point; the question asks 'how many' by that time."
+      },
+      {
+        answer: "Only after you explain the methodology will we accept the results.",
+        correct: "Under what condition will you accept the results?",
+        distractors: [
+          "When will you accept the results?",
+          "Why will you accept the results?",
+          "Do you accept the results now?"
+        ],
+        explanation: "Inversion after 'only after' expresses a condition; the question should ask about the necessary condition for acceptance."
+      },
+      {
+        answer: "Were it not for the safeguards we introduced, the data might already have been compromised.",
+        correct: "What might have happened if safeguards had not been introduced?",
+        distractors: [
+          "Were safeguards introduced?",
+          "Who introduced the safeguards?",
+          "Why did you introduce safeguards?"
+        ],
+        explanation: "A counterfactual projection requires a question about the possible past consequence without those safeguards."
+      },
+      {
+        answer: "I had intended to decline, but his argument persuaded me otherwise.",
+        correct: "Why did you change your mind about declining?",
+        distractors: [
+          "Did you intend to decline?",
+          "Who persuaded you?",
+          "When did you intend to decline?"
+        ],
+        explanation: "The answer explains the reason for reversing an intention, so 'Why did you change your mind?' fits best."
+      },
+      {
+        answer: "Hardly had the committee met when they agreed on the proposal.",
+        correct: "What happened almost immediately after the committee met?",
+        distractors: [
+          "Did the committee meet?",
+          "How long did the meeting last?",
+          "Who proposed the idea?"
+        ],
+        explanation: "'Hardly... when' shows immediate succession; the question asks what followed quickly after the meeting."
+      },
+      {
+        answer: "He is unlikely to accept the offer, unless the terms are substantially improved.",
+        correct: "Under what circumstance might he accept the offer?",
+        distractors: [
+          "Will he accept the offer?",
+          "Why is he unlikely to accept?",
+          "When will he accept the offer?"
+        ],
+        explanation: "The conditional clause identifies the circumstance required for acceptance; the question asks for that circumstance."
+      },
+      {
+        answer: "Seldom have I seen a response as swift and decisive as that.",
+        correct: "How often have you seen a response that swift and decisive?",
+        distractors: [
+          "Did you see a swift response?",
+          "Why was the response decisive?",
+          "Who responded swiftly?"
+        ],
+        explanation: "Inversion after 'seldom' emphasises rarity; the question asks about frequency or degree of past experience."
+      },
+      {
+        answer: "If you should encounter any difficulties, contact the administrator immediately.",
+        correct: "What should you do if you encounter difficulties?",
+        distractors: [
+          "Will you encounter difficulties?",
+          "Who is the administrator?",
+          "When should you contact the administrator?"
+        ],
+        explanation: "A formal conditional uses 'should'; the natural question asks for the prescribed action in that event."
+      },
+      {
+        answer: "Not only did she secure funding, but she also negotiated additional industry partnerships.",
+        correct: "What did she achieve besides securing funding?",
+        distractors: [
+          "Did she secure funding?",
+          "How did she secure funding?",
+          "Who negotiated industry partnerships?"
+        ],
+        explanation: "'Not only... but also' pairs two achievements; the question asks for the additional accomplishment."
+      },
+      {
+        answer: "Were you to accept the position, relocation would be necessary.",
+        correct: "What would be necessary if you accepted the position?",
+        distractors: [
+          "Would you accept the position?",
+          "Why would relocation be necessary?",
+          "Who would relocate?"
+        ],
+        explanation: "The subjunctive conditional 'were you to...' invites a question about the consequence of accepting."
+      },
+      {
+        answer: "Little did we realise at the time that the regulation would shape industry practice for decades.",
+        correct: "What did you not realise at the time about the regulation?",
+        distractors: [
+          "Did the regulation shape industry practice?",
+          "When was the regulation introduced?",
+          "Why did the regulation shape practice?"
+        ],
+        explanation: "'Little did we realise' introduces an unexpected consequence; the question asks what was not realised then."
+      },
+      {
+        answer: "Would that I had insisted on clearer terms before signing the contract.",
+        correct: "What do you wish you had done before signing the contract?",
+        distractors: [
+          "Did you sign the contract?",
+          "Why didn't you insist on clearer terms?",
+          "Who signed the contract?"
+        ],
+        explanation: "The archaic 'Would that I had...' expresses regret; the question asks what was wished for in the past."
+      }
+    ];
+
+    // shuffle utility
+    function shuffle(arr){
+      for(let i=arr.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]]=[arr[j],arr[i]];
+      }
+      return arr;
+    }
+
+    const quizDiv = document.getElementById('quiz');
+
+    function buildQuestion(index, item){
+      const section = document.createElement('section');
+      section.className = 'question';
+      section.dataset.index = index;
+
+      const h = document.createElement('h4');
+      h.textContent = `Question ${index + 1}`;
+      section.appendChild(h);
+
+      const ans = document.createElement('div');
+      ans.className = 'answer-sentence';
+      ans.innerHTML = `<strong>Given answer:</strong> ${item.answer}`;
+      section.appendChild(ans);
+
+      // choices
+      const choicesDiv = document.createElement('div');
+      choicesDiv.className = 'choices';
+      const choices = [ {text:item.correct, correct:true} ].concat(
+        item.distractors.map(d => ({text:d, correct:false}))
+      );
+      shuffle(choices);
+
+      choices.forEach((c, i)=>{
+        const id = `q${index}_c${i}`;
+        const label = document.createElement('label');
+        label.htmlFor = id;
+
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = `q${index}`;
+        input.id = id;
+        input.value = c.text;
+        input.dataset.correct = c.correct ? '1' : '0';
+        input.style.marginRight = '8px';
+
+        const span = document.createElement('span');
+        span.textContent = c.text;
+
+        label.appendChild(input);
+        label.appendChild(span);
+        choicesDiv.appendChild(label);
+      });
+
+      section.appendChild(choicesDiv);
+
+      // controls: per-question submit
+      const controls = document.createElement('div');
+      controls.className = 'controls-row';
+
+      const submitBtn = document.createElement('button');
+      submitBtn.type = 'button';
+      submitBtn.className = 'submit-q';
+      submitBtn.textContent = 'Submit this answer';
+      submitBtn.dataset.qindex = index;
+
+      controls.appendChild(submitBtn);
+      section.appendChild(controls);
+
+      const feedback = document.createElement('div');
+      feedback.className = 'feedback';
+      feedback.setAttribute('aria-live','polite');
+      section.appendChild(feedback);
+
+      // event: per-question submit
+      submitBtn.addEventListener('click', () => {
+        handleSubmitForQuestion(index, item, section);
+      });
+
+      return section;
+    }
+
+    function lockQuestion(index){
+      const inputs = document.querySelectorAll(`input[name="q${index}"]`);
+      inputs.forEach(inp => {
+        inp.disabled = true;
+      });
+      const btn = document.querySelector(`button.submit-q[data-qindex="${index}"]`);
+      if(btn) btn.disabled = true;
+    }
+
+    function handleSubmitForQuestion(index, item, section){
+      const selected = section.querySelector(`input[name="q${index}"]:checked`);
+      const feedback = section.querySelector('.feedback');
+      feedback.innerHTML = '';
+
+      if(!selected){
+        const badge = document.createElement('span');
+        badge.className = 'badge unanswered';
+        badge.textContent = 'No answer selected';
+        feedback.appendChild(badge);
+
+        const note = document.createElement('div');
+        note.className = 'explain';
+        note.innerHTML = `<strong>Correct question:</strong> ${item.correct}<br><strong>Explanation:</strong> ${item.explanation}`;
+        feedback.appendChild(note);
+        lockQuestion(index);
+        updateScoreDisplay();
+        return;
+      }
+
+      const isCorrect = selected.dataset.correct === '1';
+      if(isCorrect){
+        const badge = document.createElement('span');
+        badge.className = 'badge correct';
+        badge.textContent = 'Correct';
+        feedback.appendChild(badge);
+
+        const text = document.createElement('div');
+        text.className = 'explain';
+        text.textContent = 'That question naturally elicits the given answer.';
+        feedback.appendChild(text);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'badge wrong';
+        badge.textContent = 'Incorrect';
+        feedback.appendChild(badge);
+
+        const corr = document.createElement('div');
+        corr.className = 'explain';
+        corr.innerHTML = `<strong>Correct question:</strong> ${item.correct}<br><strong>Explanation:</strong> ${item.explanation}`;
+        feedback.appendChild(corr);
+      }
+
+      lockQuestion(index);
+      updateScoreDisplay();
+    }
+
+    function updateScoreDisplay(){
+      const total = quizData.length;
+      let submitted = 0, correct = 0;
+      for(let i=0;i<total;i++){
+        const inputs = document.querySelectorAll(`input[name="q${i}"]`);
+        const anyDisabled = Array.from(inputs).some(inp => inp.disabled);
+        if(anyDisabled){
+          submitted++;
+          const selected = document.querySelector(`input[name="q${i}"]:checked`);
+          if(selected && selected.dataset.correct === '1') correct++;
+        }
+      }
+      const scoreDiv = document.getElementById('score');
+      scoreDiv.textContent = `Progress: ${submitted}/${total} answered. Current correct: ${correct}/${total}.`;
+    }
+
+    // render all questions
+    quizData.forEach((item, idx)=>{
+      quizDiv.appendChild(buildQuestion(idx, item));
+    });
+
+    // initial score display
+    updateScoreDisplay();
+  </script>
 </body>
 </html>
